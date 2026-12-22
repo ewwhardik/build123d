@@ -2006,6 +2006,8 @@ class PolarLine(BaseEdgeObject):
         direction (VectorLike, optional): vector direction to determine angle
         length_mode (LengthMode, optional): how length defines the line.
             Defaults to LengthMode.DIAGONAL
+        both (bool, optional): extend in both directions from start.
+            Defaults to False
         mode (Mode, optional): combination mode. Defaults to Mode.ADD
 
     Raises:
@@ -2023,6 +2025,7 @@ class PolarLine(BaseEdgeObject):
         angle: float | None = None,
         direction: VectorLike | None = None,
         length_mode: LengthMode = LengthMode.DIAGONAL,
+        both: bool = False,
         mode: Mode = Mode.ADD,
     ):
 
@@ -2049,33 +2052,64 @@ class PolarLine(BaseEdgeObject):
                     length_vector = direction_localized * abs(
                         length_factor / sin(radians(angle))
                     )
-                new_edge = Edge.make_line(start, start + length_vector)
-            case Shape():
-                max_length = length_factor.bounding_box().add(start).diagonal
-                long_edge = Edge.make_line(
-                    start, start + direction_localized * max_length
-                )
-                trimmed_edge = long_edge.trim_to_other(length_factor)
-                if not trimmed_edge:
-                    raise ValueError(
-                        f"Polar line doesn't intersect length limit {length}"
+                if both:
+                    new_edge = Edge.make_line(
+                        start - length_vector, start + length_vector
                     )
-                new_edge = trimmed_edge
-            case Axis() | Plane() | Location() | Vector():
-                polar_axis = Axis(start, direction_localized)
-                contact = polar_axis.intersect(length_factor)
-                # Check for a contact point and ensure it isn't behind the start point
-                if (
-                    isinstance(contact, Vector)
-                    and (contact - start).dot(direction_localized) > TOLERANCE
-                ):
-                    new_edge = Edge.make_line(start, contact)
                 else:
-                    raise ValueError(
-                        f"Polar line doesn't intersect length limit {length}"
+                    new_edge = Edge.make_line(start, start + length_vector)
+            case Shape() | Axis() | Plane() | Location() | Vector():
+                end_point = self._limit_endpoint(
+                    start, direction_localized, length_factor, length
+                )
+                start_point = (
+                    self._limit_endpoint(
+                        start, -direction_localized, length_factor, length
                     )
+                    if both
+                    else start
+                )
+                new_edge = Edge.make_line(start_point, end_point)
 
         super().__init__(new_edge, mode=mode)
+
+    @staticmethod
+    def _limit_endpoint(
+        start: Vector,
+        ray_direction: Vector,
+        limit: Shape | Axis | Plane | Location | Vector,
+        raw_length: object,
+    ) -> Vector:
+        """Return the nearest limit intersection along ``ray_direction``."""
+        if isinstance(limit, Shape):
+            max_length = limit.bounding_box().add(start).diagonal
+            long_edge = Edge.make_line(start, start + ray_direction * max_length)
+            intersections = long_edge.intersect(limit)
+            candidates = (
+                [
+                    point
+                    for vertex in intersections.vertices()
+                    if ((point := Vector(vertex)) - start).dot(ray_direction)
+                    > TOLERANCE
+                ]
+                if intersections
+                else []
+            )
+            if not candidates:
+                raise ValueError(
+                    f"Polar line doesn't intersect length limit {raw_length}"
+                )
+            return min(candidates, key=lambda point: (point - start).length)
+
+        polar_axis = Axis(start, ray_direction)
+        contact = polar_axis.intersect(limit)
+        # Check for a contact point and ensure it isn't behind the start point
+        if (
+            isinstance(contact, Vector)
+            and (contact - start).dot(ray_direction) > TOLERANCE
+        ):
+            return contact
+        raise ValueError(f"Polar line doesn't intersect length limit {raw_length}")
 
 
 class Polyline(BaseLineObject):

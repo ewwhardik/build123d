@@ -849,6 +849,36 @@ class BuildLineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PolarLine((1, 0), length=Plane.YZ, angle=45)
 
+    def test_polar_line_both(self):
+        line = PolarLine((1, 2), length=5, angle=0, both=True)
+        self.assertAlmostEqual(line.length, 10, 5)
+        self.assertAlmostEqual(line @ 0, (-4, 2, 0), 5)
+        self.assertAlmostEqual(line @ 1, (6, 2, 0), 5)
+
+        horiz = PolarLine(
+            (0, 0), length=3, angle=60, length_mode=LengthMode.HORIZONTAL, both=True
+        )
+        self.assertAlmostEqual(horiz.length, 12, 5)
+        self.assertAlmostEqual((horiz @ 0) + (horiz @ 1), (0, 0, 0), 5)
+
+        circle_chord = PolarLine((2, 0), length=Circle(5), angle=0, both=True)
+        self.assertAlmostEqual(circle_chord.length, 10, 5)
+        self.assertAlmostEqual(circle_chord @ 0, (-5, 0, 0), 5)
+        self.assertAlmostEqual(circle_chord @ 1, (5, 0, 0), 5)
+
+        circle_diag = PolarLine((0, 0), length=Circle(5), angle=45, both=True)
+        self.assertAlmostEqual(circle_diag.length, 10, 5)
+        self.assertAlmostEqual((circle_diag @ 0) + (circle_diag @ 1), (0, 0, 0), 5)
+
+        bounds = Compound([Line((-2, -5), (-2, 5)), Line((6, -5), (6, 5))])
+        bounded = PolarLine((1, 0), length=bounds, angle=0, both=True)
+        self.assertAlmostEqual(bounded.length, 8, 5)
+        self.assertAlmostEqual(bounded @ 0, (-2, 0, 0), 5)
+        self.assertAlmostEqual(bounded @ 1, (6, 0, 0), 5)
+
+        with self.assertRaises(ValueError):
+            PolarLine((1, 0), length=Plane.YZ, angle=45, both=True)
+
     def test_spline(self):
         """Test spline with no tangents"""
         with BuildLine() as test:
